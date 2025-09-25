@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>AI Health Coach</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+    <link rel="stylesheet" href="/static/style.css">
 </head>
 <body>
     <div class="container">
@@ -47,40 +47,70 @@
             <div class="data-input-section">
                 <h3>Log Your Health Data</h3>
                 <div class="input-options">
-                    <button onclick="showActivityForm()">Log Activity</button>
-                    <button onclick="showNutritionForm()">Log Nutrition</button>
-                    <button onclick="showSleepForm()">Log Sleep</button>
-                    <button onclick="showJournalForm()">Journal Entry</button>
+                    <button type="button" onclick="showActivityForm()">Log Activity</button>
+                    <button type="button" onclick="showNutritionForm()">Log Nutrition</button>
+                    <button type="button" onclick="showSleepForm()">Log Sleep</button>
+                    <button type="button" onclick="showJournalForm()">Journal Entry</button>
                 </div>
 
+                <!-- Activity Form -->
                 <div id="activity-form" class="input-form hidden">
                     <h4>Activity Data</h4>
                     <input type="number" id="steps" placeholder="Steps today">
                     <input type="number" id="exercise-minutes" placeholder="Exercise minutes">
-                    <button onclick="submitActivity()">Submit Activity</button>
+                    <button type="button" onclick="submitActivity()">Submit Activity</button>
                 </div>
 
+                <!-- Nutrition Form -->
                 <div id="nutrition-form" class="input-form hidden">
                     <h4>Nutrition Data</h4>
                     <input type="number" id="calories" placeholder="Calories today">
-                    <textarea id="food-journal" placeholder="What did you eat today?"></textarea>
-                    <button onclick="submitNutrition()">Submit Nutrition</button>
+                    <textarea id="food-journal" placeholder="What did you eat today?" rows="3"></textarea>
+                    <button type="button" onclick="submitNutrition()">Submit Nutrition</button>
+                </div>
+
+                <!-- Sleep Form -->
+                <div id="sleep-form" class="input-form hidden">
+                    <h4>Sleep Data</h4>
+                    <input type="number" id="sleep-duration" placeholder="Sleep duration (hours)" step="0.1" min="0" max="24">
+                    <select id="sleep-quality">
+                        <option value="">Select sleep quality</option>
+                        <option value="1">1 - Very Poor</option>
+                        <option value="2">2 - Poor</option>
+                        <option value="3">3 - Fair</option>
+                        <option value="4">4 - Good</option>
+                        <option value="5">5 - Very Good</option>
+                        <option value="6">6 - Excellent</option>
+                        <option value="7">7 - Outstanding</option>
+                        <option value="8">8 - Perfect</option>
+                        <option value="9">9 - Ideal</option>
+                        <option value="10">10 - Best Possible</option>
+                    </select>
+                    <button type="button" onclick="submitSleep()">Submit Sleep Data</button>
+                </div>
+
+                <!-- Journal Form -->
+                <div id="journal-form" class="input-form hidden">
+                    <h4>Journal Entry</h4>
+                    <textarea id="journal-text" placeholder="How are you feeling today? What's on your mind?" rows="5"></textarea>
+                    <button type="button" onclick="submitJournal()">Submit Journal Entry</button>
                 </div>
             </div>
 
             <div class="recommendations-section">
                 <h3>Your Recommendations</h3>
                 <div id="recommendations-list"></div>
+                <button type="button" onclick="loadRecommendations()">Refresh Recommendations</button>
             </div>
 
             <div class="progress-section">
                 <h3>Progress Overview</h3>
                 <div id="progress-data"></div>
-                <button onclick="getProgress()">View Progress Report</button>
+                <button type="button" onclick="getProgress()">View Progress Report</button>
             </div>
         </div>
     </div>
 
-    <script src="{{ url_for('static', filename='script.js') }}"></script>
+    <script src="/static/script.js"></script>
 </body>
 </html>
