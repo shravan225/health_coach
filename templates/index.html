@@ -10,7 +10,7 @@
     <div class="container">
         <header>
             <h1>AI-Powered Health Coach</h1>
-            <p>Your personalized wellness companion</p>
+            <p>Your personalized wellness companion with AI chat</p>
         </header>
 
         <div id="setup-section" class="section">
@@ -50,7 +50,7 @@
                     <button type="button" onclick="showActivityForm()">Log Activity</button>
                     <button type="button" onclick="showNutritionForm()">Log Nutrition</button>
                     <button type="button" onclick="showSleepForm()">Log Sleep</button>
-                    <button type="button" onclick="showJournalForm()">Journal Entry</button>
+                    <button type="button" onclick="showChatInterface()">Chat with AI Coach</button>
                 </div>
 
                 <!-- Activity Form -->
@@ -89,11 +89,26 @@
                     <button type="button" onclick="submitSleep()">Submit Sleep Data</button>
                 </div>
 
-                <!-- Journal Form -->
-                <div id="journal-form" class="input-form hidden">
-                    <h4>Journal Entry</h4>
-                    <textarea id="journal-text" placeholder="How are you feeling today? What's on your mind?" rows="5"></textarea>
-                    <button type="button" onclick="submitJournal()">Submit Journal Entry</button>
+                <!-- Chat Interface -->
+                <div id="chat-interface" class="input-form hidden">
+                    <h4>Chat with AI Health Coach</h4>
+                    <div id="chat-messages" class="chat-messages">
+                        <div class="message ai-message">
+                            <strong>AI Coach:</strong> Hello! I'm your AI Health Coach. How can I help you with your health and wellness goals today?
+                        </div>
+                    </div>
+                    <div class="chat-input-container">
+                        <textarea id="chat-input" placeholder="Ask me about exercise, nutrition, sleep, or stress management..." rows="2"></textarea>
+                        <button type="button" onclick="sendMessage()">Send</button>
+                    </div>
+                    <div class="chat-examples">
+                        <p>Try asking:</p>
+                        <div class="example-questions">
+                            <button type="button" class="example-btn" onclick="setExampleQuestion('What are some good exercises for beginners?')">Exercise tips</button>
+                            <button type="button" class="example-btn" onclick="setExampleQuestion('How can I improve my sleep quality?')">Sleep advice</button>
+                            <button type="button" class="example-btn" onclick="setExampleQuestion('What are healthy snack options?')">Nutrition ideas</button>
+                        </div>
+                    </div>
                 </div>
             </div>
 

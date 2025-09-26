@@ -3,6 +3,7 @@ import uuid
 import json
 import os
 import secrets
+import requests
 from datetime import datetime, timedelta
 from core.health_coach import HealthCoach
 from data.in_memory_storage import UserStorage
@@ -17,6 +18,62 @@ app.secret_key = os.getenv('SECRET_KEY', 'health-coach-dev-key-2024-change-in-pr
 # Initialize components
 user_storage = UserStorage()
 health_coach = HealthCoach()
+
+# ChatGPT API configuration
+CHATGPT_API_KEY = os.getenv('CHATGPT_API_KEY')
+CHATGPT_API_URL = "https://api.openai.com/v1/chat/completions"
+
+class ChatGPTClient:
+    def __init__(self, api_key):
+        self.api_key = api_key
+        self.headers = {
+            "Authorization": f"Bearer {api_key}",
+            "Content-Type": "application/json"
+        }
+    
+    def get_health_coach_response(self, user_message, user_context=None):
+        """Get AI response from ChatGPT with health coaching context"""
+        
+        system_prompt = """You are an AI Health Coach assistant. Your role is to provide helpful, 
+        supportive, and scientifically accurate health and wellness advice. Be empathetic, 
+        encouraging, and professional. Focus on:
+        
+        - Physical activity and exercise recommendations
+        - Nutrition and healthy eating habits
+        - Sleep optimization and rest
+        - Stress management and mental wellbeing
+        - General health and lifestyle improvements
+        
+        Always remind users to consult healthcare professionals for medical advice.
+        Be positive and motivational in your responses."""
+        
+        if user_context:
+            context_message = f"User context: {user_context}. "
+        else:
+            context_message = ""
+        
+        messages = [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": f"{context_message}User question: {user_message}"}
+        ]
+        
+        payload = {
+            "model": "gpt-3.5-turbo",
+            "messages": messages,
+            "max_tokens": 500,
+            "temperature": 0.7
+        }
+        
+        try:
+            response = requests.post(CHATGPT_API_URL, headers=self.headers, json=payload)
+            response.raise_for_status()
+            result = response.json()
+            return result["choices"][0]["message"]["content"]
+        except Exception as e:
+            return f"I apologize, but I'm having trouble connecting right now. Please try again later. Error: {str(e)}"
+
+# Initialize ChatGPT client
+chatgpt_client = ChatGPTClient(CHATGPT_API_KEY) if CHATGPT_API_KEY else None
 
 # Serve static files
 @app.route('/static/<path:filename>')
@@ -82,10 +139,6 @@ def receive_health_data():
         }
         user_storage.save_health_data(user_id, 'sleep', health_data)
         
-    elif data_type == 'journal':
-        # Journal entries are handled by the separate journal endpoint
-        return jsonify({'error': 'Use /api/journal endpoint for journal entries'}), 400
-    
     else:
         return jsonify({'error': f'Unknown data type: {data_type}'}), 400
     
@@ -97,55 +150,56 @@ def receive_health_data():
         'recommendations': recommendations
     })
 
-@app.route('/api/journal', methods=['POST'])
-def process_journal_entry():
+@app.route('/api/chat', methods=['POST'])
+def chat_with_ai():
+    """Chat endpoint for AI health coach conversations"""
     user_id = session.get('user_id')
     if not user_id:
         return jsonify({'error': 'User not authenticated'}), 401
     
     data = request.json
-    journal_text = data.get('text', '')
+    message = data.get('message', '').strip()
     
-    if not journal_text.strip():
-        return jsonify({'error': 'Journal text is required'}), 400
+    if not message:
+        return jsonify({'error': 'Message is required'}), 400
     
-    # Analyze journal text
-    from ml_models.text_analyzer import TextAnalyzer
-    analyzer = TextAnalyzer()
+    if not chatgpt_client:
+        return jsonify({
+            'response': 'Chat feature is currently unavailable. Please check your API configuration.',
+            'type': 'error'
+        })
     
     try:
-        journal_analysis = analyzer.analyze_journal_entry(journal_text)
-        metrics = analyzer.extract_health_metrics(journal_text)
+        # Get user context for personalized responses
+        user_profile = user_storage.get_user(user_id)
+        recent_data = user_storage.get_recent_health_data(user_id)
         
-        # Combine analysis and metrics
-        journal_data = {
-            'text': journal_text,
-            'analysis': journal_analysis,
-            'extracted_metrics': metrics,
+        user_context = None
+        if user_profile:
+            user_context = f"User is {user_profile.get('age', 'unknown')} years old, goals: {', '.join(user_profile.get('goals', []))}"
+        
+        # Get AI response
+        ai_response = chatgpt_client.get_health_coach_response(message, user_context)
+        
+        # Store conversation history
+        conversation_data = {
+            'user_message': message,
+            'ai_response': ai_response,
             'timestamp': datetime.now().isoformat()
         }
-        
-        user_storage.save_health_data(user_id, 'journal', journal_data)
-        
-        # Also save as stress data if mood/stress info is detected
-        if journal_analysis.get('stress_level', 0) > 0 or journal_analysis.get('mood_score', 0) > 0:
-            stress_data = {
-                'mood_score': journal_analysis.get('mood_score', 5),
-                'stress_level': journal_analysis.get('stress_level', 5),
-                'source': 'journal',
-                'timestamp': datetime.now().isoformat()
-            }
-            user_storage.save_health_data(user_id, 'stress', stress_data)
-        
-        recommendations = health_coach.analyze_and_recommend(user_id, user_storage)
+        user_storage.save_health_data(user_id, 'conversation', conversation_data)
         
         return jsonify({
-            'analysis': journal_analysis,
-            'extracted_metrics': metrics,
-            'recommendations': recommendations
+            'response': ai_response,
+            'type': 'ai',
+            'timestamp': datetime.now().isoformat()
         })
+        
     except Exception as e:
-        return jsonify({'error': str(e)}), 500
+        return jsonify({
+            'response': f"I apologize, but I encountered an error: {str(e)}",
+            'type': 'error'
+        })
 
 @app.route('/api/analyze-image', methods=['POST'])
 def analyze_food_image():
@@ -157,8 +211,6 @@ def analyze_food_image():
         return jsonify({'error': 'No image provided'}), 400
     
     image_file = request.files['image']
-    # In a real implementation, you would process the image here
-    # For demo, we'll simulate food detection
     from ml_models.image_processor import ImageProcessor
     processor = ImageProcessor()
     
@@ -235,6 +287,21 @@ def get_progress():
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 
+@app.route('/api/conversation-history', methods=['GET'])
+def get_conversation_history():
+    """Get conversation history for the chat interface"""
+    user_id = session.get('user_id')
+    if not user_id:
+        return jsonify({'error': 'User not authenticated'}), 401
+    
+    history = user_storage.get_health_history(user_id)
+    conversations = [entry for entry in history if entry.get('type') == 'conversation']
+    
+    return jsonify({
+        'conversations': conversations[-10:],  # Last 10 conversations
+        'total': len(conversations)
+    })
+
 @app.route('/api/user-data', methods=['GET'])
 def get_user_data():
     """Get all user data for debugging purposes"""
@@ -266,10 +333,13 @@ def reset_user_data():
 @app.route('/api/health', methods=['GET'])
 def health_check():
     """Health check endpoint"""
+    chatgpt_status = "available" if chatgpt_client and CHATGPT_API_KEY else "unavailable"
+    
     return jsonify({
         'status': 'healthy',
         'timestamp': datetime.now().isoformat(),
         'users_count': len(user_storage.users),
+        'chatgpt_status': chatgpt_status,
         'version': '1.0.0'
     })
 
@@ -296,11 +366,16 @@ if __name__ == '__main__':
     print("  GET  / - Main application")
     print("  POST /api/setup - Setup user profile")
     print("  POST /api/health-data - Submit health data")
-    print("  POST /api/journal - Submit journal entry")
+    print("  POST /api/chat - Chat with AI Health Coach")
     print("  POST /api/analyze-image - Analyze food image")
     print("  POST /api/audio-checkin - Process audio check-in")
     print("  GET  /api/recommendations - Get recommendations")
     print("  GET  /api/progress - Get progress summary")
+    print("  GET  /api/conversation-history - Get chat history")
     print("  GET  /api/health - Health check")
+    
+    if not CHATGPT_API_KEY:
+        print("⚠️  ChatGPT API key not found. Chat feature will be disabled.")
+        print("   Set CHATGPT_API_KEY environment variable to enable AI chat.")
     
     app.run(debug=True, host='0.0.0.0', port=5000)

@@ -1,4 +1,5 @@
 let currentUser = null;
+let isWaitingForResponse = false;
 
 document.getElementById('setup-form').addEventListener('submit', async function(e) {
     e.preventDefault();
@@ -52,9 +53,10 @@ function showSleepForm() {
     document.getElementById('sleep-form').classList.remove('hidden');
 }
 
-function showJournalForm() {
+function showChatInterface() {
     hideAllForms();
-    document.getElementById('journal-form').classList.remove('hidden');
+    document.getElementById('chat-interface').classList.remove('hidden');
+    loadChatHistory();
 }
 
 function hideAllForms() {
@@ -92,20 +94,6 @@ async function submitSleep() {
     await submitHealthData(sleepData);
 }
 
-async function submitJournal() {
-    const journalText = document.getElementById('journal-text').value;
-    if (!journalText.trim()) {
-        alert('Please enter some text for your journal entry.');
-        return;
-    }
-    
-    const journalData = {
-        text: journalText
-    };
-    
-    await submitJournalData(journalData);
-}
-
 async function submitHealthData(data) {
     try {
         const response = await fetch('/api/health-data', {
@@ -132,31 +120,105 @@ async function submitHealthData(data) {
     }
 }
 
-async function submitJournalData(journalData) {
+// Chat functionality
+function setExampleQuestion(question) {
+    document.getElementById('chat-input').value = question;
+}
+
+async function sendMessage() {
+    if (isWaitingForResponse) return;
+    
+    const chatInput = document.getElementById('chat-input');
+    const message = chatInput.value.trim();
+    
+    if (!message) return;
+    
+    // Add user message to chat
+    addMessageToChat(message, 'user');
+    chatInput.value = '';
+    
+    // Show typing indicator
+    showTypingIndicator();
+    isWaitingForResponse = true;
+    
     try {
-        const response = await fetch('/api/journal', {
+        const response = await fetch('/api/chat', {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(journalData)
+            body: JSON.stringify({ message: message })
         });
         
         const result = await response.json();
+        hideTypingIndicator();
         
-        if (result.analysis || result.recommendations) {
-            displayRecommendations(result.recommendations || result);
-            hideAllForms();
-            clearFormInputs();
-            alert('Journal entry submitted successfully!');
+        if (result.response) {
+            addMessageToChat(result.response, 'ai');
         } else {
-            alert('Error submitting journal: ' + (result.error || 'Unknown error'));
+            addMessageToChat('Sorry, I encountered an error. Please try again.', 'ai');
         }
     } catch (error) {
-        console.error('Error submitting journal:', error);
-        alert('Error submitting journal entry. Please try again.');
+        console.error('Error sending message:', error);
+        hideTypingIndicator();
+        addMessageToChat('Sorry, I\'m having trouble connecting. Please try again later.', 'ai');
+    }
+    
+    isWaitingForResponse = false;
+}
+
+function addMessageToChat(message, sender) {
+    const chatMessages = document.getElementById('chat-messages');
+    const messageDiv = document.createElement('div');
+    messageDiv.className = `message ${sender}-message`;
+    
+    if (sender === 'user') {
+        messageDiv.innerHTML = `<strong>You:</strong> ${message}`;
+    } else {
+        messageDiv.innerHTML = `<strong>AI Coach:</strong> ${message}`;
+    }
+    
+    chatMessages.appendChild(messageDiv);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function showTypingIndicator() {
+    const chatMessages = document.getElementById('chat-messages');
+    const typingDiv = document.createElement('div');
+    typingDiv.id = 'typing-indicator';
+    typingDiv.className = 'typing-indicator';
+    typingDiv.textContent = 'AI Coach is typing...';
+    
+    chatMessages.appendChild(typingDiv);
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+function hideTypingIndicator() {
+    const typingIndicator = document.getElementById('typing-indicator');
+    if (typingIndicator) {
+        typingIndicator.remove();
     }
 }
+
+async function loadChatHistory() {
+    try {
+        const response = await fetch('/api/conversation-history');
+        const history = await response.json();
+        
+        // The initial message is already there, so we don't need to reload everything
+        // This function can be expanded to show full history if needed
+    } catch (error) {
+        console.error('Error loading chat history:', error);
+    }
+}
+
+// Allow sending message with Enter key (but allow Shift+Enter for new line)
+document.getElementById('chat-input').addEventListener('keypress', function(e) {
+    if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+    }
+});
 
 async function loadRecommendations() {
     try {
@@ -186,7 +248,6 @@ function displayRecommendations(recommendations) {
             </div>
         `).join('');
     } else if (recommendations.daily_plan) {
-        // Display daily plan if available
         let planHtml = '<div class="daily-plan">';
         for (const [time, activities] of Object.entries(recommendations.daily_plan)) {
             planHtml += `<h4>${time.charAt(0).toUpperCase() + time.slice(1)}</h4>`;
@@ -255,14 +316,12 @@ function displayProgress(progress) {
 }
 
 function clearFormInputs() {
-    // Clear all form inputs
     document.getElementById('steps').value = '';
     document.getElementById('exercise-minutes').value = '';
     document.getElementById('calories').value = '';
     document.getElementById('food-journal').value = '';
     document.getElementById('sleep-duration').value = '';
     document.getElementById('sleep-quality').value = '';
-    document.getElementById('journal-text').value = '';
 }
 
 // Load recommendations every 5 minutes
@@ -270,5 +329,5 @@ setInterval(loadRecommendations, 300000);
 
 // Initial load when page is ready
 document.addEventListener('DOMContentLoaded', function() {
-    console.log('Health Coach App Loaded');
+    console.log('AI Health Coach with Chat Loaded');
 });
