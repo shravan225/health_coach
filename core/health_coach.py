@@ -1,32 +1,34 @@
 from datetime import datetime, timedelta
 from ml_models.multimodal_model import MultimodalHealthModel
-from ml_models.text_analyzer import TextAnalyzer
 import random
 
 class HealthCoach:
     def __init__(self):
         self.multimodal_model = MultimodalHealthModel()
-        self.text_analyzer = TextAnalyzer()
         self.recommendation_templates = {
             'activity': [
-                "Time for some movement! Try a 15-minute walk to boost your energy.",
-                "Great job on staying active! Consider adding some strength training today.",
-                "Your activity levels look good. Maybe try a new workout routine for variety!"
+                "Great job on staying active! Consider adding some variety to your routine today.",
+                "Time for some movement! A 15-minute walk can boost your energy and mood.",
+                "Your activity levels look good. Maybe try a new exercise to keep things interesting!",
+                "Consistency is key! Even short activity breaks throughout the day add up."
             ],
             'nutrition': [
-                "Your meals look balanced! Remember to stay hydrated throughout the day.",
-                "Consider adding more vegetables to your next meal for extra nutrients.",
-                "Good nutrition choices! Try incorporating some healthy snacks between meals."
+                "Your nutrition choices matter! Remember to include colorful vegetables in your meals.",
+                "Hydration is important! Drink water throughout the day for optimal health.",
+                "Balanced eating supports all your health goals. Keep up the good habits!",
+                "Consider meal prepping to make healthy eating easier during busy days."
             ],
             'sleep': [
-                "Your sleep pattern looks good. Consistency is key for quality rest!",
-                "Consider winding down earlier tonight for better sleep quality.",
-                "Good sleep is crucial. Try to maintain a regular sleep schedule."
+                "Quality sleep is foundational. Your consistent rest patterns are paying off!",
+                "Good sleep supports recovery and mental clarity. Maintain your healthy routine.",
+                "Rest is productive! Your body repairs itself during quality sleep time.",
+                "Consider a relaxing pre-bed routine to enhance your sleep quality."
             ],
             'stress': [
-                "You seem relaxed today. Keep up any stress-management practices!",
-                "Consider some deep breathing exercises if you're feeling stressed.",
-                "Mindfulness meditation can help manage daily stressors effectively."
+                "You're managing stress well! Continue your mindfulness practices.",
+                "Stress management is a skill. Your consistent efforts are building resilience.",
+                "Balance is key! Remember to take breaks and practice self-care.",
+                "Your stress management strategies are effective. Keep listening to your needs."
             ]
         }
     
@@ -75,7 +77,7 @@ class HealthCoach:
         profile = user_storage.get_user(user_id)
         
         if not user_data:
-            return {'message': 'Insufficient data for progress analysis'}
+            return {'message': 'Start tracking your health data to see progress insights!'}
         
         # Calculate weekly trends
         trends = self._calculate_trends(user_data)
@@ -93,26 +95,24 @@ class HealthCoach:
         health_score = insights.get('health_score', 50)
         
         # Activity recommendations
-        if health_score < 70:
-            if 'activity' not in user_data or user_data['activity'].get('steps', 0) < 5000:
-                recommendations.append({
-                    'category': 'activity',
-                    'message': random.choice(self.recommendation_templates['activity']),
-                    'priority': 'high'
-                })
+        if health_score < 70 or 'activity' not in user_data or user_data['activity'].get('steps', 0) < 5000:
+            recommendations.append({
+                'category': 'activity',
+                'message': random.choice(self.recommendation_templates['activity']),
+                'priority': 'high' if user_data.get('activity', {}).get('steps', 0) < 3000 else 'medium'
+            })
         
         # Nutrition recommendations
-        if 'nutrition' in user_data:
-            nutrition_score = self.multimodal_model._analyze_nutrition(user_data['nutrition'])
-            if nutrition_score < 60:
-                recommendations.append({
-                    'category': 'nutrition',
-                    'message': random.choice(self.recommendation_templates['nutrition']),
-                    'priority': 'medium'
-                })
+        nutrition_score = self.multimodal_model._analyze_nutrition(user_data.get('nutrition', {}))
+        if nutrition_score < 70:
+            recommendations.append({
+                'category': 'nutrition',
+                'message': random.choice(self.recommendation_templates['nutrition']),
+                'priority': 'medium'
+            })
         
         # Sleep recommendations
-        if 'sleep' in user_data and user_data['sleep'].get('duration_hours', 0) < 7:
+        if user_data.get('sleep', {}).get('duration_hours', 0) < 7:
             recommendations.append({
                 'category': 'sleep',
                 'message': random.choice(self.recommendation_templates['sleep']),
@@ -120,64 +120,79 @@ class HealthCoach:
             })
         
         # Stress recommendations
-        if 'stress' in user_data and user_data['stress'].get('stress_level', 0) > 7:
+        if user_data.get('stress', {}).get('stress_level', 0) > 6:
             recommendations.append({
                 'category': 'stress',
                 'message': random.choice(self.recommendation_templates['stress']),
                 'priority': 'high'
             })
         
-        return recommendations[:3]  # Return top 3 recommendations
+        return recommendations[:4]  # Return top 4 recommendations
     
     def _create_daily_plan(self, goals, user_data):
         """Create personalized daily health plan"""
         plan = {
-            'morning': [],
-            'afternoon': [],
-            'evening': []
+            'morning': [
+                'Drink a glass of water upon waking',
+                '5-10 minutes of light stretching',
+                'Healthy breakfast with protein'
+            ],
+            'afternoon': [
+                'Take a short walk after lunch',
+                'Stay hydrated with water',
+                '5-minute movement break'
+            ],
+            'evening': [
+                'Digital detox 1 hour before bed',
+                'Relaxing activity (reading, meditation)',
+                'Prepare for 7-8 hours of sleep'
+            ]
         }
         
-        # Add activities based on goals
+        # Customize based on goals
         if 'weight_loss' in goals:
             plan['morning'].append('30-minute cardio workout')
-            plan['afternoon'].append('Healthy lunch with protein and vegetables')
+            plan['afternoon'].append('Healthy protein-rich snack')
         
         if 'muscle_gain' in goals:
             plan['morning'].append('Strength training session')
-            plan['afternoon'].append('High-protein snack')
+            plan['afternoon'].append('Post-workout nutrition')
         
         if 'stress_reduction' in goals:
             plan['morning'].append('10-minute meditation')
-            plan['evening'].append('Digital detox before bed')
+            plan['evening'].insert(0, 'Evening relaxation practice')
         
-        # Add general health recommendations
-        plan['morning'].append('Hydrate with 2 glasses of water')
-        plan['afternoon'].append('Take a 5-minute movement break')
-        plan['evening'].append('Prepare for 7-8 hours of sleep')
+        if 'better_sleep' in goals:
+            plan['evening'].append('Consistent bedtime routine')
         
         return plan
     
     def _calculate_trends(self, user_data):
         """Calculate health trends from historical data"""
-        # Simplified trend analysis
+        if len(user_data) < 3:
+            return {'status': 'Insufficient data for trend analysis'}
+        
         return {
-            'activity_trend': 'improving',
-            'sleep_consistency': 'stable',
-            'nutrition_quality': 'improving',
-            'stress_level': 'decreasing'
+            'activity_trend': '📈 Improving' if len(user_data) > 5 else '📊 Establishing baseline',
+            'sleep_consistency': '✅ Stable' if len(user_data) > 3 else '🔄 Building routine',
+            'nutrition_quality': '🌱 Good' if len(user_data) > 2 else '🍎 Starting journey',
+            'overall_progress': '🌟 Positive trajectory'
         }
     
     def _identify_achievements(self, user_data, profile):
         """Identify user achievements"""
         achievements = []
         
-        # Check for consistency in health behaviors
-        if len(user_data) >= 7:
-            achievements.append('7-day tracking streak!')
+        if len(user_data) >= 3:
+            achievements.append('3-day consistent tracking! 🎯')
         
-        # Check for goal progress
-        if 'weight_loss' in profile.get('goals', []):
-            achievements.append('Consistent healthy choices this week!')
+        if len(user_data) >= 7:
+            achievements.append('1-week health journey! 📅')
+        
+        # Check for activity consistency
+        activity_days = sum(1 for entry in user_data if entry.get('type') == 'activity')
+        if activity_days >= 5:
+            achievements.append('Active lifestyle commitment! 💪')
         
         return achievements
     
@@ -185,14 +200,16 @@ class HealthCoach:
         """Identify areas for improvement"""
         areas = []
         
-        # Analyze recent data for improvement opportunities
+        if len(user_data) < 2:
+            return ['Start tracking daily habits']
+        
         recent_data = user_data[-1] if user_data else {}
         
-        if recent_data.get('sleep', {}).get('duration_hours', 0) < 7:
-            areas.append('Sleep duration')
+        if recent_data.get('data', {}).get('duration_hours', 0) < 7:
+            areas.append('Sleep duration optimization')
         
-        if recent_data.get('activity', {}).get('steps', 0) < 5000:
-            areas.append('Daily activity')
+        if recent_data.get('data', {}).get('steps', 0) < 5000:
+            areas.append('Daily activity increase')
         
         return areas
     
@@ -201,12 +218,12 @@ class HealthCoach:
         return {
             'health_insights': {
                 'health_score': 50,
-                'insights': ['Start tracking your health data to get personalized insights!'],
+                'insights': ['Welcome! Start tracking your health data to get personalized insights.'],
                 'timestamp': datetime.now().isoformat()
             },
             'recommendations': [{
                 'category': 'general',
-                'message': 'Welcome! Start by setting up your health tracking devices and logging your first activities.',
+                'message': 'Begin by logging your daily activities, nutrition, and sleep patterns.',
                 'priority': 'info'
             }]
         }

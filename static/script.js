@@ -1,6 +1,40 @@
 let currentUser = null;
 let isWaitingForResponse = false;
 
+// Check authentication status on page load
+document.addEventListener('DOMContentLoaded', function() {
+    console.log('AI Health Coach with Gemini AI Loaded');
+    checkAuthentication();
+});
+
+async function checkAuthentication() {
+    try {
+        const response = await fetch('/api/check-auth');
+        const result = await response.json();
+        
+        if (result.authenticated) {
+            currentUser = result.user_id;
+            showDashboard();
+        } else {
+            showSetup();
+        }
+    } catch (error) {
+        console.error('Error checking authentication:', error);
+        showSetup();
+    }
+}
+
+function showSetup() {
+    document.getElementById('setup-section').classList.remove('hidden');
+    document.getElementById('dashboard-section').classList.add('hidden');
+}
+
+function showDashboard() {
+    document.getElementById('setup-section').classList.add('hidden');
+    document.getElementById('dashboard-section').classList.remove('hidden');
+    loadRecommendations();
+}
+
 document.getElementById('setup-form').addEventListener('submit', async function(e) {
     e.preventDefault();
     
@@ -17,7 +51,8 @@ document.getElementById('setup-form').addEventListener('submit', async function(
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(formData)
+            body: JSON.stringify(formData),
+            credentials: 'include'
         });
         
         const result = await response.json();
@@ -25,18 +60,15 @@ document.getElementById('setup-form').addEventListener('submit', async function(
         if (result.status === 'success') {
             currentUser = result.user_id;
             showDashboard();
+            alert('Profile setup successful! You can now chat with your AI Health Coach.');
+        } else {
+            alert('Setup failed: ' + (result.error || 'Unknown error'));
         }
     } catch (error) {
         console.error('Error setting up profile:', error);
         alert('Error setting up profile. Please try again.');
     }
 });
-
-function showDashboard() {
-    document.getElementById('setup-section').classList.add('hidden');
-    document.getElementById('dashboard-section').classList.remove('hidden');
-    loadRecommendations();
-}
 
 function showActivityForm() {
     hideAllForms();
@@ -65,30 +97,54 @@ function hideAllForms() {
 }
 
 async function submitActivity() {
+    const steps = document.getElementById('steps').value;
+    const exerciseMinutes = document.getElementById('exercise-minutes').value;
+    
+    if (!steps && !exerciseMinutes) {
+        alert('Please enter at least steps or exercise minutes');
+        return;
+    }
+    
     const activityData = {
         type: 'activity',
-        steps: parseInt(document.getElementById('steps').value) || 0,
-        exercise_minutes: parseInt(document.getElementById('exercise-minutes').value) || 0
+        steps: parseInt(steps) || 0,
+        exercise_minutes: parseInt(exerciseMinutes) || 0
     };
     
     await submitHealthData(activityData);
 }
 
 async function submitNutrition() {
+    const calories = document.getElementById('calories').value;
+    const foodJournal = document.getElementById('food-journal').value;
+    
+    if (!calories && !foodJournal) {
+        alert('Please enter calories or food journal');
+        return;
+    }
+    
     const nutritionData = {
         type: 'nutrition',
-        calories: parseInt(document.getElementById('calories').value) || 0,
-        food_journal: document.getElementById('food-journal').value
+        calories: parseInt(calories) || 0,
+        food_journal: foodJournal
     };
     
     await submitHealthData(nutritionData);
 }
 
 async function submitSleep() {
+    const duration = document.getElementById('sleep-duration').value;
+    const quality = document.getElementById('sleep-quality').value;
+    
+    if (!duration) {
+        alert('Please enter sleep duration');
+        return;
+    }
+    
     const sleepData = {
         type: 'sleep',
-        duration_hours: parseFloat(document.getElementById('sleep-duration').value) || 0,
-        quality: parseInt(document.getElementById('sleep-quality').value) || 5
+        duration_hours: parseFloat(duration) || 0,
+        quality: parseInt(quality) || 5
     };
     
     await submitHealthData(sleepData);
@@ -101,8 +157,15 @@ async function submitHealthData(data) {
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify(data)
+            body: JSON.stringify(data),
+            credentials: 'include'
         });
+        
+        if (response.status === 401) {
+            alert('Session expired. Please refresh and setup your profile again.');
+            showSetup();
+            return;
+        }
         
         const result = await response.json();
         
@@ -110,9 +173,9 @@ async function submitHealthData(data) {
             displayRecommendations(result.recommendations);
             hideAllForms();
             clearFormInputs();
-            alert('Data submitted successfully!');
+            showSuccessMessage('Data submitted successfully!');
         } else {
-            alert('Error submitting data: ' + (result.error || 'Unknown error'));
+            alert('Error: ' + (result.error || 'Unknown error'));
         }
     } catch (error) {
         console.error('Error submitting data:', error);
@@ -123,6 +186,7 @@ async function submitHealthData(data) {
 // Chat functionality
 function setExampleQuestion(question) {
     document.getElementById('chat-input').value = question;
+    document.getElementById('chat-input').focus();
 }
 
 async function sendMessage() {
@@ -147,21 +211,32 @@ async function sendMessage() {
             headers: {
                 'Content-Type': 'application/json',
             },
-            body: JSON.stringify({ message: message })
+            body: JSON.stringify({ message: message }),
+            credentials: 'include'
         });
+        
+        if (response.status === 401) {
+            hideTypingIndicator();
+            addMessageToChat('Please complete the setup process first.', 'error');
+            showSetup();
+            isWaitingForResponse = false;
+            return;
+        }
         
         const result = await response.json();
         hideTypingIndicator();
         
         if (result.response) {
             addMessageToChat(result.response, 'ai');
+        } else if (result.error) {
+            addMessageToChat('Error: ' + result.error, 'error');
         } else {
-            addMessageToChat('Sorry, I encountered an error. Please try again.', 'ai');
+            addMessageToChat('Please try again.', 'error');
         }
     } catch (error) {
         console.error('Error sending message:', error);
         hideTypingIndicator();
-        addMessageToChat('Sorry, I\'m having trouble connecting. Please try again later.', 'ai');
+        addMessageToChat('Connection issue. Please check your internet.', 'error');
     }
     
     isWaitingForResponse = false;
@@ -172,10 +247,17 @@ function addMessageToChat(message, sender) {
     const messageDiv = document.createElement('div');
     messageDiv.className = `message ${sender}-message`;
     
+    // Format message with line breaks
+    const formattedMessage = message.replace(/\n/g, '<br>');
+    
     if (sender === 'user') {
-        messageDiv.innerHTML = `<strong>You:</strong> ${message}`;
+        messageDiv.innerHTML = `<strong>You:</strong> ${formattedMessage}`;
+    } else if (sender === 'ai') {
+        messageDiv.innerHTML = `<strong>AI Coach:</strong> ${formattedMessage}`;
     } else {
-        messageDiv.innerHTML = `<strong>AI Coach:</strong> ${message}`;
+        messageDiv.innerHTML = `<strong>System:</strong> ${formattedMessage}`;
+        messageDiv.style.background = '#fff3cd';
+        messageDiv.style.borderLeftColor = '#ffc107';
     }
     
     chatMessages.appendChild(messageDiv);
@@ -187,7 +269,7 @@ function showTypingIndicator() {
     const typingDiv = document.createElement('div');
     typingDiv.id = 'typing-indicator';
     typingDiv.className = 'typing-indicator';
-    typingDiv.textContent = 'AI Coach is typing...';
+    typingDiv.innerHTML = '<strong>AI Coach:</strong> <span class="typing-dots">...</span>';
     
     chatMessages.appendChild(typingDiv);
     chatMessages.scrollTop = chatMessages.scrollHeight;
@@ -202,17 +284,31 @@ function hideTypingIndicator() {
 
 async function loadChatHistory() {
     try {
-        const response = await fetch('/api/conversation-history');
+        const response = await fetch('/api/conversation-history', {
+            credentials: 'include'
+        });
+        
+        if (response.status === 401) return;
+        
         const history = await response.json();
         
-        // The initial message is already there, so we don't need to reload everything
-        // This function can be expanded to show full history if needed
+        if (history.conversations && history.conversations.length > 0) {
+            const chatMessages = document.getElementById('chat-messages');
+            chatMessages.innerHTML = '';
+            
+            history.conversations.forEach(conv => {
+                if (conv.data && conv.data.user_message) {
+                    addMessageToChat(conv.data.user_message, 'user');
+                    addMessageToChat(conv.data.ai_response, 'ai');
+                }
+            });
+        }
     } catch (error) {
         console.error('Error loading chat history:', error);
     }
 }
 
-// Allow sending message with Enter key (but allow Shift+Enter for new line)
+// Enter key support for chat
 document.getElementById('chat-input').addEventListener('keypress', function(e) {
     if (e.key === 'Enter' && !e.shiftKey) {
         e.preventDefault();
@@ -222,12 +318,16 @@ document.getElementById('chat-input').addEventListener('keypress', function(e) {
 
 async function loadRecommendations() {
     try {
-        const response = await fetch('/api/recommendations');
+        const response = await fetch('/api/recommendations', {
+            credentials: 'include'
+        });
+        
+        if (response.status === 401) return;
+        
         const recommendations = await response.json();
         displayRecommendations(recommendations);
     } catch (error) {
         console.error('Error loading recommendations:', error);
-        alert('Error loading recommendations.');
     }
 }
 
@@ -235,7 +335,7 @@ function displayRecommendations(recommendations) {
     const container = document.getElementById('recommendations-list');
     
     if (!recommendations || recommendations.error) {
-        container.innerHTML = '<div class="no-data">No recommendations available. Start logging your health data!</div>';
+        container.innerHTML = '<div class="no-data">Complete your profile and start tracking data for personalized recommendations!</div>';
         return;
     }
     
@@ -260,18 +360,22 @@ function displayRecommendations(recommendations) {
         planHtml += '</div>';
         container.innerHTML = planHtml;
     } else {
-        container.innerHTML = '<div class="no-data">No recommendations available. Start logging your health data!</div>';
+        container.innerHTML = '<div class="no-data">Start tracking your health data for personalized recommendations!</div>';
     }
 }
 
 async function getProgress() {
     try {
-        const response = await fetch('/api/progress');
+        const response = await fetch('/api/progress', {
+            credentials: 'include'
+        });
+        
+        if (response.status === 401) return;
+        
         const progress = await response.json();
         displayProgress(progress);
     } catch (error) {
         console.error('Error loading progress:', error);
-        alert('Error loading progress data.');
     }
 }
 
@@ -279,40 +383,63 @@ function displayProgress(progress) {
     const container = document.getElementById('progress-data');
     
     if (progress.error) {
-        container.innerHTML = `<div class="error">Error: ${progress.error}</div>`;
+        container.innerHTML = `<div class="error">${progress.error}</div>`;
         return;
     }
     
     if (progress.message) {
-        container.innerHTML = `<p>${progress.message}</p>`;
+        container.innerHTML = `<div class="info">${progress.message}</div>`;
         return;
     }
     
     let html = '<div class="progress-summary">';
     
     if (progress.weekly_trends) {
-        html += '<h4>Weekly Trends</h4>';
+        html += '<h4>📊 Weekly Trends</h4>';
         for (const [trend, value] of Object.entries(progress.weekly_trends)) {
             html += `<div class="progress-item"><strong>${trend.replace('_', ' ')}:</strong> ${value}</div>`;
         }
     }
     
     if (progress.achievements && progress.achievements.length > 0) {
-        html += '<h4>Achievements</h4>';
+        html += '<h4>🏆 Achievements</h4>';
         progress.achievements.forEach(achievement => {
-            html += `<div class="progress-item">🎉 ${achievement}</div>`;
+            html += `<div class="progress-item">${achievement}</div>`;
         });
     }
     
     if (progress.improvement_areas && progress.improvement_areas.length > 0) {
-        html += '<h4>Areas for Improvement</h4>';
+        html += '<h4>🎯 Focus Areas</h4>';
         progress.improvement_areas.forEach(area => {
-            html += `<div class="progress-item">📊 Focus on: ${area}</div>`;
+            html += `<div class="progress-item">${area}</div>`;
         });
     }
     
     html += '</div>';
     container.innerHTML = html;
+}
+
+function showSuccessMessage(message) {
+    const alertDiv = document.createElement('div');
+    alertDiv.className = 'success-message';
+    alertDiv.textContent = message;
+    alertDiv.style.cssText = `
+        position: fixed;
+        top: 20px;
+        right: 20px;
+        background: #4CAF50;
+        color: white;
+        padding: 15px 20px;
+        border-radius: 5px;
+        z-index: 1000;
+        animation: slideIn 0.3s ease;
+    `;
+    
+    document.body.appendChild(alertDiv);
+    
+    setTimeout(() => {
+        alertDiv.remove();
+    }, 3000);
 }
 
 function clearFormInputs() {
@@ -324,10 +451,18 @@ function clearFormInputs() {
     document.getElementById('sleep-quality').value = '';
 }
 
-// Load recommendations every 5 minutes
-setInterval(loadRecommendations, 300000);
+// Auto-refresh recommendations every 2 minutes
+setInterval(loadRecommendations, 120000);
 
-// Initial load when page is ready
-document.addEventListener('DOMContentLoaded', function() {
-    console.log('AI Health Coach with Chat Loaded');
-});
+// Add CSS for typing animation
+const style = document.createElement('style');
+style.textContent = `
+    @keyframes typing {
+        0%, 60%, 100% { opacity: 1; }
+        30% { opacity: 0.3; }
+    }
+    .typing-dots {
+        animation: typing 1.5s infinite;
+    }
+`;
+document.head.appendChild(style);
